@@ -319,3 +319,33 @@ export interface SubscriptionProfile {
     "sharedCredentialLabel"?: string;
     "cloudflareServerTargetCount": number;
 }
+
+export interface DNSBindSettings {
+    "enabled": boolean;
+    "configured": boolean;
+    "zone": string;
+    "verifyHost": string;
+    "verifyPath": string;
+    "hostnames": string[];
+    "maxCandidates": number;
+    "ttl": number;
+    "dryRun": boolean;
+    "proxied": boolean;
+    "configPath"?: string;
+    "hasCredentials": boolean;
+}
+
+export interface DNSBindSettingsUpdate {
+    "enabled": boolean;
+    "token": string;
+    "email": string;
+    "key": string;
+    "zone": string;
+    "verifyHost": string;
+    "verifyPath": string;
+    "hostnames": string[];
+    "maxCandidates": number;
+    "ttl": number;
+    "dryRun": boolean;
+    "proxied": boolean;
+}

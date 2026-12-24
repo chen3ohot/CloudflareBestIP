@@ -674,6 +674,41 @@
                         <div class="field-group full"><label for="probePath">传输路径 <small>可选</small></label><input id="probePath" name="probePath" type="text" spellcheck="false" placeholder="/ 或 EdgeTunnel path" /></div>
                       </div>
                     </section>
+
+                    <section class="advanced-settings-section advanced-settings-section-dnsbind full" id="dnsBindSection">
+                      <div class="advanced-settings-section-heading"><strong>DNS 自动绑定</strong><span>检测完成后把最快 IP 写入域名</span></div>
+                      <div class="field-grid two dnsbind-grid">
+                        <div class="field-group">
+                          <label class="checkbox-row"><input id="dnsBindEnabled" type="checkbox" /> 启用自动绑定</label>
+                          <p class="field-hint">扫描结束时按速度排序，逐个验证后写入 A 记录；写入前会先备份旧值，失败自动回滚。</p>
+                        </div>
+                        <div class="field-group">
+                          <label class="checkbox-row"><input id="dnsBindDryRun" type="checkbox" /> 仅演练（不真正写 DNS）</label>
+                          <p class="field-hint">只打印将要写入的记录，不改动线上 DNS。</p>
+                        </div>
+                        <div class="field-group"><label for="dnsBindVerifyHost">验证 SNI / Host</label><input id="dnsBindVerifyHost" type="text" spellcheck="false" placeholder="hk3.qier.tech" /></div>
+                        <div class="field-group"><label for="dnsBindVerifyPath">验证路径</label><input id="dnsBindVerifyPath" type="text" spellcheck="false" placeholder="/xh" /></div>
+                        <div class="field-group"><label for="dnsBindZone">Zone ID</label><input id="dnsBindZone" type="text" spellcheck="false" placeholder="Cloudflare zone id" /></div>
+                        <div class="field-group"><label for="dnsBindHostnames">要写入的域名 <small>每行一个</small></label><textarea id="dnsBindHostnames" rows="3" spellcheck="false" placeholder="example.com"></textarea></div>
+                        <div class="field-group"><label for="dnsBindMaxCandidates">最多验证候选数</label><input id="dnsBindMaxCandidates" type="number" min="1" max="1000" /></div>
+                        <div class="field-group"><label for="dnsBindTTL">TTL <small>1 = 自动</small></label><input id="dnsBindTTL" type="number" min="1" max="86400" /></div>
+                        <div class="field-group">
+                          <label class="checkbox-row"><input id="dnsBindProxied" type="checkbox" /> 开启 Cloudflare 代理（橙云）</label>
+                          <p class="field-hint">优选入口通常应保持灰云（关闭代理），否则 CF 会接管节点协议。</p>
+                        </div>
+                        <div class="field-group">
+                          <label for="dnsBindToken">Cloudflare API Token <em>可选</em></label>
+                          <input id="dnsBindToken" type="password" autocomplete="off" placeholder="留空保持已保存的凭据" />
+                          <p class="field-hint">也支持在下方填 Email + Global Key。凭据只写入本机配置文件，不会回显。</p>
+                        </div>
+                        <div class="field-group"><label for="dnsBindEmail">Cloudflare Email <em>可选</em></label><input id="dnsBindEmail" type="text" autocomplete="off" placeholder="留空保持已保存的凭据" /></div>
+                        <div class="field-group"><label for="dnsBindKey">Cloudflare Global Key <em>可选</em></label><input id="dnsBindKey" type="password" autocomplete="off" placeholder="留空保持已保存的凭据" /></div>
+                      </div>
+                      <div class="dnsbind-actions">
+                        <button type="button" class="button" id="dnsBindSaveButton">保存绑定设置</button>
+                        <span class="dnsbind-status" id="dnsBindStatus" role="status" aria-live="polite"></span>
+                      </div>
+                    </section>
                   </div>
 
                 </details>

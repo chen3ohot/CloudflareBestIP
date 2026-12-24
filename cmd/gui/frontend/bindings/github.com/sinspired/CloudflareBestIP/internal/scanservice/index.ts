@@ -8,6 +8,8 @@ export {
 
 export type {
     CustomInputSource,
+    DNSBindSettings,
+    DNSBindSettingsUpdate,
     IPLibraryInfo,
     MobileNetworkDiagnostics,
     NetworkPreflightRequest,

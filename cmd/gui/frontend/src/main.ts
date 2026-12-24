@@ -192,7 +192,21 @@ type PremiumRouteSegment = { asn: string; provider: string; line: string; color:
 type PremiumRouteHop = { ttl: number; ip?: string; asn?: string; org?: string; line?: string; provider?: string; color?: string; routeType?: "international" | "backbone"; routeTier?: "premium" | "egress"; replyKind?: string; ripeStatus?: string; rttMillis?: number; timedOut?: boolean; destination?: boolean };
 type ScanSummary = {
   stopped: boolean; total: number; alive: number; qualified: number; speedTestEnabled?: boolean; proxyIPTraceCompatible?: boolean; outputFile: string; elapsedSeconds: number;
-  results: ScanResult[]; serviceError?: string;
+  results: ScanResult[]; serviceError?: string; dnsBind?: DNSBindResult;
+};
+type DNSBindResult = {
+  enabled: boolean; dryRun: boolean; updated: boolean; message: string;
+  verified?: string[]; written?: Record<string, string>; rolledBack?: boolean;
+};
+type DNSBindSettings = {
+  enabled: boolean; configured: boolean; zone: string; verifyHost: string; verifyPath: string;
+  hostnames: string[]; maxCandidates: number; ttl: number; dryRun: boolean; proxied: boolean;
+  configPath?: string; hasCredentials: boolean;
+};
+type DNSBindSettingsUpdate = {
+  enabled: boolean; token: string; email: string; key: string; zone: string;
+  verifyHost: string; verifyPath: string; hostnames: string[]; maxCandidates: number;
+  ttl: number; dryRun: boolean; proxied: boolean;
 };
 type CDNLibraryCategory = "cidr" | "optimized" | "tri-network" | "community" | "custom";
 type CustomInputSource = { id: string; source: string; kind: "file" | "url" | "manual"; name?: string };
@@ -11510,6 +11524,99 @@ function scheduleSettingsSave() {
   }, 350);
 }
 
+// --- DNS autobind (server-side dns-autobind.json) -------------------------
+
+function setDnsBindStatus(message: string, tone: "info" | "success" | "error" = "info") {
+  const el = document.getElementById("dnsBindStatus");
+  if (!el) return;
+  el.textContent = message;
+  el.dataset.tone = tone;
+}
+
+function applyDnsBindSettings(settings: DNSBindSettings) {
+  const enabled = document.getElementById("dnsBindEnabled") as HTMLInputElement | null;
+  const dryRun = document.getElementById("dnsBindDryRun") as HTMLInputElement | null;
+  const proxied = document.getElementById("dnsBindProxied") as HTMLInputElement | null;
+  if (enabled) enabled.checked = !!settings.enabled;
+  if (dryRun) dryRun.checked = !!settings.dryRun;
+  if (proxied) proxied.checked = !!settings.proxied;
+  setValue("dnsBindZone", settings.zone || "");
+  setValue("dnsBindVerifyHost", settings.verifyHost || "");
+  setValue("dnsBindVerifyPath", settings.verifyPath || "");
+  setValue("dnsBindMaxCandidates", settings.maxCandidates || 60);
+  setValue("dnsBindTTL", settings.ttl || 1);
+  const hostnames = document.getElementById("dnsBindHostnames") as HTMLTextAreaElement | null;
+  if (hostnames) hostnames.value = (settings.hostnames || []).join("\n");
+  // Credentials are write-only; show whether they exist without echoing them.
+  const token = document.getElementById("dnsBindToken") as HTMLInputElement | null;
+  const email = document.getElementById("dnsBindEmail") as HTMLInputElement | null;
+  const key = document.getElementById("dnsBindKey") as HTMLInputElement | null;
+  if (token) token.value = "";
+  if (email) email.value = "";
+  if (key) key.value = "";
+  const hint = settings.hasCredentials ? "凭据已保存（不回显）" : "尚未保存凭据";
+  setDnsBindStatus(settings.configured ? `已启用 · ${hint}` : hint, settings.configured ? "success" : "info");
+}
+
+async function loadDnsBindSettings() {
+  try {
+    const settings = await (ScanService as unknown as {
+      GetDNSBindSettings(): Promise<DNSBindSettings>;
+    }).GetDNSBindSettings();
+    applyDnsBindSettings(settings);
+  } catch (error) {
+    setDnsBindStatus(`读取绑定设置失败：${String(error)}`, "error");
+  }
+}
+
+function collectDnsBindSettings(): DNSBindSettingsUpdate {
+  const enabled = (document.getElementById("dnsBindEnabled") as HTMLInputElement | null)?.checked ?? false;
+  const dryRun = (document.getElementById("dnsBindDryRun") as HTMLInputElement | null)?.checked ?? false;
+  const proxied = (document.getElementById("dnsBindProxied") as HTMLInputElement | null)?.checked ?? false;
+  const rawHostnames = (document.getElementById("dnsBindHostnames") as HTMLTextAreaElement | null)?.value ?? "";
+  return {
+    enabled,
+    token: (document.getElementById("dnsBindToken") as HTMLInputElement | null)?.value.trim() ?? "",
+    email: (document.getElementById("dnsBindEmail") as HTMLInputElement | null)?.value.trim() ?? "",
+    key: (document.getElementById("dnsBindKey") as HTMLInputElement | null)?.value.trim() ?? "",
+    zone: value("dnsBindZone").trim(),
+    verifyHost: value("dnsBindVerifyHost").trim(),
+    verifyPath: value("dnsBindVerifyPath").trim(),
+    hostnames: rawHostnames.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+    maxCandidates: Math.max(1, Math.trunc(Number(value("dnsBindMaxCandidates")) || 60)),
+    ttl: Math.max(1, Math.trunc(Number(value("dnsBindTTL")) || 1)),
+    dryRun,
+    proxied,
+  };
+}
+
+async function saveDnsBindSettings() {
+  const button = document.getElementById("dnsBindSaveButton") as HTMLButtonElement | null;
+  if (button) button.disabled = true;
+  try {
+    const saved = await (ScanService as unknown as {
+      SaveDNSBindSettings(update: DNSBindSettingsUpdate): Promise<DNSBindSettings>;
+    }).SaveDNSBindSettings(collectDnsBindSettings());
+    applyDnsBindSettings(saved);
+    setDnsBindStatus(saved.configured ? "已保存并启用" : "已保存（未启用）", "success");
+  } catch (error) {
+    setDnsBindStatus(`保存失败：${String(error)}`, "error");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function formatDnsBindResult(result: DNSBindResult): string {
+  const entries = Object.entries(result.written || {}).map(([host, ip]) => `${host} → ${ip}`);
+  if (result.updated) {
+    return `DNS 自动绑定完成：${result.message || "已写入"}${entries.length ? `：${entries.join("，")}` : ""}`;
+  }
+  if (result.dryRun) {
+    return `DNS 自动绑定演练：${entries.join("，") || "无可写入记录"}`;
+  }
+  return `DNS 自动绑定：${result.message || "未写入"}`;
+}
+
 async function startScan() {
   if (running) return;
   const options = readOptions();
@@ -14937,6 +15044,10 @@ try {
   });
   Events.On("scan:complete", event => {
     const summary = eventData<ScanSummary>(event);
+    if (summary.dnsBind?.enabled) {
+      addLog(formatDnsBindResult(summary.dnsBind));
+      setDnsBindStatus(formatDnsBindResult(summary.dnsBind), summary.dnsBind.updated ? "success" : "info");
+    }
     const replacePrevious = hasNewResultOutcome(summary);
     const hadPrevious = lastSummary !== null;
     finishResultRun("cdn", !replacePrevious && hadPrevious);
@@ -16891,6 +17002,9 @@ function showResultHistoryEntry(entry: ResultHistoryEntry) {
 
 resultHistoryButton.addEventListener("click", openResultHistory);
 resultHistoryCloseButton.addEventListener("click", () => closeResultHistory());
+document.getElementById("dnsBindSaveButton")?.addEventListener("click", () => {
+  void saveDnsBindSettings();
+});
 resultHistoryBackdrop.addEventListener("click", event => {
   if (event.target === resultHistoryBackdrop) closeResultHistory();
 });
@@ -16962,6 +17076,7 @@ void (async () => {
   // in parallel can make a built-in CIDR ID look like an unknown custom file.
   await loadLibraries();
   await loadAppSettings();
+  void loadDnsBindSettings();
   persistLibraryPickerState();
   // Apply source-specific recommendations after saved settings and the source
   // catalog are both ready; fields marked as manually edited remain untouched.

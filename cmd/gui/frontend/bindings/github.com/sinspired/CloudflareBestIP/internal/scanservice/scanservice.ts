@@ -90,6 +90,14 @@ export function Stop(): $CancellablePromise<void> {
     return $Call.ByID(1168845519);
 }
 
+export function GetDNSBindSettings(): $CancellablePromise<$models.DNSBindSettings> {
+    return $Call.ByID(2863019194);
+}
+
+export function SaveDNSBindSettings(update: $models.DNSBindSettingsUpdate): $CancellablePromise<$models.DNSBindSettings> {
+    return $Call.ByID(1815639067, update);
+}
+
 /**
  * StopLineTrace cancels active Go-native UDP/ICMP route probes.
  */

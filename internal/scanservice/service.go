@@ -206,16 +206,17 @@ type ScanResult struct {
 }
 
 type ScanSummary struct {
-	Stopped                bool         `json:"stopped"`
-	Total                  int          `json:"total"`
-	Alive                  int          `json:"alive"`
-	Qualified              int          `json:"qualified"`
-	SpeedTestEnabled       bool         `json:"speedTestEnabled"`
-	ProxyIPTraceCompatible bool         `json:"proxyIPTraceCompatible,omitempty"`
-	OutputFile             string       `json:"outputFile"`
-	ElapsedSeconds         float64      `json:"elapsedSeconds"`
-	Results                []ScanResult `json:"results"`
-	ServiceError           string       `json:"serviceError,omitempty"`
+	Stopped                bool           `json:"stopped"`
+	Total                  int            `json:"total"`
+	Alive                  int            `json:"alive"`
+	Qualified              int            `json:"qualified"`
+	SpeedTestEnabled       bool           `json:"speedTestEnabled"`
+	ProxyIPTraceCompatible bool           `json:"proxyIPTraceCompatible,omitempty"`
+	OutputFile             string         `json:"outputFile"`
+	ElapsedSeconds         float64        `json:"elapsedSeconds"`
+	Results                []ScanResult   `json:"results"`
+	ServiceError           string         `json:"serviceError,omitempty"`
+	DNSBind                *dnsBindResult `json:"dnsBind,omitempty"`
 }
 
 type ScanState struct {
@@ -438,7 +439,16 @@ func (s *ScanService) resolveNetworkPreflight(accepted bool) {
 // waitForMobileNetworkPreflight pauses local direct probes until the user
 // accepts the VPN/TUN or mobile-data warning. It is called only after all
 // required downloads and task preparation have completed.
+//
+// The confirmation is a WebView dialog, so a headless server deployment (the
+// "server" build tag, no native window) has nobody to answer it and would hang
+// until the 120s timer expires. Server deployments run through a deliberately
+// configured VPN/TUN (e.g. a netns dedicated to the scan), so skipping the
+// prompt preserves the intended behaviour instead of deadlocking the scan.
 func (s *ScanService) waitForMobileNetworkPreflight(ctx context.Context, task string, speedTest, warnOnCellular bool) error {
+	if application.System.IsServer() {
+		return nil
+	}
 	diagnostics := collectMobileNetworkDiagnostics()
 	cellular := diagnostics.Mobile && warnOnCellular && diagnostics.Type == "cellular"
 	vpn := diagnostics.VPNLikely || diagnostics.Type == "vpn"
@@ -1585,6 +1595,17 @@ func (s *ScanService) run(ctx context.Context, options ScanOptions, releaseBackg
 		s.emit("scan:log", ScanLog{Message: message})
 	}
 	finalSummary := toScanSummary(summary)
+	// DNS autobind: verify the fastest candidates against a real edge request
+	// and point the configured hostnames at the first ones that answer. It is
+	// fail-open — a binding failure never fails the scan.
+	if bind := s.runDNSBind(ctx, finalSummary.Results); bind != nil && bind.Enabled {
+		level := "info"
+		if bind.Updated {
+			level = "success"
+		}
+		finalSummary.DNSBind = bind
+		s.emit("scan:log", ScanLog{Message: formatDNSBindLog(bind), Level: level})
+	}
 	// CDN, optional ProxyIP, and deferred route tracing form one user-visible
 	// workflow. The frontend emits a single consolidated app/system notice
 	// after it knows which optional stages actually ran.
